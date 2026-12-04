@@ -94,6 +94,29 @@ def test_siglip_loss(
     assert torch.isclose(loss_value, loss_value_orig, atol=1e-5)
 
 
+@pytest.mark.parametrize("larger_retrieval_set", [False, True])
+def test_siglip_loss_reweigh_positives(larger_retrieval_set: bool) -> None:
+    loss = SigLipLoss(reweigh_positives=True)
+
+    batch_size, n_features = 8, 12
+    y_pred = torch.randn(batch_size, n_features)
+    y_true = y_pred.clone()
+    y_true[-1] = y_true[0]  # two identical targets
+    if larger_retrieval_set:
+        y_true = torch.cat([y_true, torch.randn(batch_size, n_features)], dim=0)
+
+    loss_value = loss(y_pred, y_true)
+
+    # Algorithm 1 of the paper, without the two pairs between the duplicates
+    scores = loss.get_scores(y_pred, y_true)
+    targets = 2 * torch.eye(*scores.shape) - torch.ones_like(scores)
+    pair_losses = -nn.functional.logsigmoid(targets * scores)
+    pair_losses[0, 7] = 0.0
+    pair_losses[7, 0] = 0.0
+
+    assert torch.isclose(loss_value, pair_losses.sum(), atol=1e-4)
+
+
 @pytest.mark.parametrize("weights", [None, {"mse": 0.25, "clip": 0.75}])
 def test_multi_loss(weights):
     batch_size, n_features = 8, 12

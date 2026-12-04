@@ -297,6 +297,8 @@ class SigLipLoss(ClipLoss):
                 weights += torch.eye(
                     *weights.shape, device=weights.device
                 )  # keep only one
+                # candidates beyond the estimates are negatives only, as for targets
+                weights = weights[: len(estimate)]
             else:
                 weights = None
         else:
